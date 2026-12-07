@@ -30,6 +30,7 @@ import {
 } from "@expo-google-fonts/cormorant-garamond";
 
 import { colors, fonts, APP_NAME } from "./src/theme";
+import { TEMPORADAS, TOP10, PRONTO } from "./src/episodios";
 import { IMAGENES } from "./src/data/catalogo";
 import { generosDe, listarGeneros } from "./src/generos";
 import {
@@ -58,6 +59,7 @@ function useLayout() {
 }
 
 type Tab = "inicio" | "buscar" | "lista";
+type Usuario = { nombre: string; plan: "gratis" | "premium" };
 
 // Títulos que se muestran al entrar, antes de elegir un género
 const SELECCION = [
@@ -107,6 +109,27 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [resultados, setResultados] = useState<Titulo[]>([]);
   const [seleccionado, setSeleccionado] = useState<Titulo | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const [vistos, setVistos] = useState<number[]>([]);
+  const [usuario, setUsuario] = useState<Usuario | null>(null);
+  const [verLogin, setVerLogin] = useState(false);
+
+  // Vistos recientemente: se guarda cada título que se abre
+  useEffect(() => {
+    if (seleccionado) {
+      setVistos((v) => [seleccionado.id, ...v.filter((x) => x !== seleccionado.id)].slice(0, 10));
+    }
+  }, [seleccionado]);
+
+  // Logo: vuelve al inicio de la app
+  function irInicio() {
+    setTab("inicio");
+    setGenero(null);
+    setQuery("");
+    setSeleccionado(null);
+    setVerGeneros(false);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }
 
   // Carrusel: avanza solo cada 5 segundos (se detiene al elegir un género o cambiar de pestaña)
   useEffect(() => {
@@ -186,6 +209,16 @@ export default function App() {
   const miLista = titulos.filter((t) => t.en_mi_lista === 1);
   const generos = listarGeneros(titulos);
   const delGenero = genero ? titulos.filter((t) => generosDe(t).includes(genero)) : [];
+  const porClave = (cs: string[]) =>
+    cs.map((c) => titulos.find((t) => t.clave === c)).filter((t): t is Titulo => !!t);
+  const nuevos = [...titulos].sort((a, b) => b.anio - a.anio).slice(0, 10);
+  const recientes = vistos.map((id) => titulos.find((t) => t.id === id)).filter((t): t is Titulo => !!t);
+  const top10 = porClave(TOP10);
+  const anioActual = new Date().getFullYear();
+  const pronto = [
+    ...porClave(PRONTO),
+    ...titulos.filter((t) => t.anio > anioActual && !PRONTO.includes(t.clave)),
+  ];
   const seleccion = SELECCION.map((c) => titulos.find((t) => t.clave === c)).filter(
     (t): t is Titulo => !!t
   );
@@ -197,7 +230,7 @@ export default function App() {
       {/* ============ INICIO ============ */}
       {tab === "inicio" && (
         <View style={{ flex: 1 }}>
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false}>
             {genero === null ? (
               <>
                 {/* CARRUSEL */}
@@ -264,11 +297,20 @@ export default function App() {
                     </ScrollView>
                   )}
                 </View>
+
+                <Fila titulo="Nuevos lanzamientos" items={nuevos} onPress={setSeleccionado} />
+                {recientes.length > 0 && (
+                  <Fila titulo="Vistos recientemente" items={recientes} onPress={setSeleccionado} />
+                )}
+                <Fila titulo="Top 10" items={top10} onPress={setSeleccionado} numerado />
+                {pronto.length > 0 && (
+                  <Fila titulo="Pronto en salir" items={pronto} onPress={setSeleccionado} />
+                )}
               </>
             ) : (
               /* RESULTADOS DEL GÉNERO ELEGIDO */
               <View style={[cont, { paddingTop: TOP + 56 }]}>
-                <SectionTitle texto={`${genero} (${delGenero.length})`} />
+                <SectionTitle texto={genero} />
                 <TouchableOpacity style={styles.quitar} onPress={() => setGenero(null)}>
                   <Ionicons name="close-circle-outline" size={16} color={colors.muted} />
                   <Text style={styles.quitarText}>Quitar filtro</Text>
@@ -288,7 +330,8 @@ export default function App() {
           />
           <View style={styles.header}>
             <View style={styles.headerRow}>
-            <Text style={styles.logo}>{APP_NAME}</Text>
+            <TouchableOpacity onPress={irInicio} activeOpacity={0.7}><Text style={styles.logo}>{APP_NAME}</Text></TouchableOpacity>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <TouchableOpacity
               style={[styles.generoBtn, genero !== null && styles.generoBtnActive]}
               onPress={() => setVerGeneros(true)}
@@ -305,6 +348,20 @@ export default function App() {
                 color={genero !== null ? "#000" : colors.gold}
               />
             </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.generoBtn, usuario !== null && styles.generoBtnActive]}
+              onPress={() => setVerLogin(true)}
+            >
+              <Ionicons
+                name={usuario ? "person" : "person-circle-outline"}
+                size={16}
+                color={usuario ? "#000" : colors.gold}
+              />
+              <Text style={[styles.generoBtnText, usuario !== null && { color: "#000" }]} numberOfLines={1}>
+                {usuario ? usuario.nombre : "Entrar"}
+              </Text>
+            </TouchableOpacity>
+            </View>
             </View>
           </View>
         </View>
@@ -315,7 +372,7 @@ export default function App() {
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={cont}>
           <View style={styles.pageHeader}>
-            <Text style={styles.logo}>{APP_NAME}</Text>
+            <TouchableOpacity onPress={irInicio} activeOpacity={0.7}><Text style={styles.logo}>{APP_NAME}</Text></TouchableOpacity>
           </View>
           <View style={styles.searchBox}>
             <Ionicons name="search" size={20} color={colors.gold} />
@@ -337,7 +394,7 @@ export default function App() {
           {query.trim() === "" ? (
             <Vacio
               icono="film-outline"
-              texto={`Explora ${titulos.length} títulos.\nPrueba con "romance", "anime", "Corea" o "terror".`}
+              texto={`Explora todo el catálogo.\nPrueba con "romance", "anime", "Corea" o "terror".`}
             />
           ) : resultados.length === 0 ? (
             <Vacio icono="sad-outline" texto="No se encontró nada con esa búsqueda." />
@@ -357,7 +414,7 @@ export default function App() {
         <ScrollView showsVerticalScrollIndicator={false}>
           <View style={cont}>
           <View style={styles.pageHeader}>
-            <Text style={styles.logo}>{APP_NAME}</Text>
+            <TouchableOpacity onPress={irInicio} activeOpacity={0.7}><Text style={styles.logo}>{APP_NAME}</Text></TouchableOpacity>
           </View>
           <SectionTitle texto="Mi lista" />
           {miLista.length === 0 ? (
@@ -433,13 +490,27 @@ export default function App() {
                   >
                     {g.nombre}
                   </Text>
-                  <Text style={styles.menuCount}>{g.total}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
           </View>
         </View>
       </Modal>
+
+      {/* ============ LOGIN / CUENTA ============ */}
+      <CuentaModal
+        visible={verLogin}
+        usuario={usuario}
+        onCerrar={() => setVerLogin(false)}
+        onEntrar={(u) => {
+          setUsuario(u);
+          setVerLogin(false);
+        }}
+        onSalir={() => {
+          setUsuario(null);
+          setVerLogin(false);
+        }}
+      />
 
       {/* ============ DETALLE ============ */}
       <Modal
@@ -486,6 +557,7 @@ export default function App() {
 
                 <Text style={styles.sectionLabel}>SINOPSIS</Text>
                 <Text style={styles.description}>{seleccionado.descripcion}</Text>
+                <Episodios key={seleccionado.clave} clave={seleccionado.clave} />
 
                 <TouchableOpacity
                   style={[
@@ -682,6 +754,7 @@ function DetalleAncho({
             <Ornamento />
             <Text style={styles.sectionLabel}>SINOPSIS</Text>
             <Text style={styles.description}>{t.descripcion}</Text>
+            <Episodios key={t.clave} clave={t.clave} />
             <TouchableOpacity
               style={[
                 t.en_mi_lista ? styles.btnOutline : styles.btnGold,
@@ -705,6 +778,202 @@ function DetalleAncho({
         <Ionicons name="close" size={24} color={colors.gold} />
       </TouchableOpacity>
     </View>
+  );
+}
+
+function Fila({
+  titulo,
+  items,
+  onPress,
+  numerado,
+}: {
+  titulo: string;
+  items: Titulo[];
+  onPress: (t: Titulo) => void;
+  numerado?: boolean;
+}) {
+  return (
+    <View style={[cont, { marginTop: 30 }]}>
+      <SectionTitle texto={titulo} />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 20, gap: 14 }}
+      >
+        {items.map((t, i) => (
+          <View key={t.id}>
+            <PosterCard t={t} w={128} onPress={onPress} />
+            {numerado && (
+              <View style={styles.rank}>
+                <Text style={styles.rankText}>{i + 1}</Text>
+              </View>
+            )}
+          </View>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+function Episodios({ clave }: { clave: string }) {
+  const temps = TEMPORADAS[clave];
+  const [temp, setTemp] = useState(0);
+  const [ep, setEp] = useState<number | null>(null);
+  if (!temps || temps.length === 0) return null;
+  return (
+    <View style={{ marginTop: 28 }}>
+      <Text style={styles.sectionLabel}>EPISODIOS</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        {temps.map((_, i) => (
+          <TouchableOpacity
+            key={i}
+            style={[styles.chip, i === temp && styles.chipActive]}
+            onPress={() => {
+              setTemp(i);
+              setEp(null);
+            }}
+          >
+            <Text style={[styles.chipText, i === temp && styles.chipTextActive]}>
+              Temporada {i + 1}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+      <View style={{ marginTop: 12 }}>
+        {Array.from({ length: temps[temp] }, (_, i) => i + 1).map((n) => (
+          <TouchableOpacity
+            key={n}
+            style={styles.epRow}
+            activeOpacity={0.8}
+            onPress={() => setEp(n)}
+          >
+            <Text style={[styles.epNum, ep === n && { color: colors.gold }]}>{n}</Text>
+            <Text style={[styles.epTitulo, ep === n && { color: colors.gold }]}>Episodio {n}</Text>
+            <Ionicons name="play-circle-outline" size={26} color={ep === n ? colors.gold : colors.muted} />
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function CuentaModal({
+  visible,
+  usuario,
+  onCerrar,
+  onEntrar,
+  onSalir,
+}: {
+  visible: boolean;
+  usuario: Usuario | null;
+  onCerrar: () => void;
+  onEntrar: (u: Usuario) => void;
+  onSalir: () => void;
+}) {
+  const [crear, setCrear] = useState(false);
+  const [metodo, setMetodo] = useState<"correo" | "telefono">("correo");
+  const [dato, setDato] = useState("");
+  const [clave, setClave] = useState("");
+  const [plan, setPlan] = useState<"gratis" | "premium">("gratis");
+  const [msg, setMsg] = useState("");
+
+  function enviar() {
+    if (!dato.trim() || !clave.trim()) {
+      setMsg(metodo === "correo" ? "Escribe tu correo y contraseña." : "Escribe tu número y el código.");
+      return;
+    }
+    setMsg("");
+    // AQUÍ se conectaría el servicio real (Firebase / Supabase) y, si plan === "premium", el pago (Stripe).
+    onEntrar({ nombre: dato.split("@")[0].slice(0, 12), plan });
+    setDato("");
+    setClave("");
+  }
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCerrar}>
+      <View style={styles.loginFondo}>
+        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onCerrar} />
+        <View style={styles.loginCaja}>
+          {usuario ? (
+            <>
+              <Text style={styles.menuTitulo}>MI CUENTA</Text>
+              <Text style={styles.description}>Sesión iniciada como {usuario.nombre}</Text>
+              <Text style={[styles.posterSub, { marginTop: 6 }]}>
+                Plan {usuario.plan === "premium" ? "Premium" : "Gratis"}
+              </Text>
+              <TouchableOpacity style={[styles.btnOutline, { marginTop: 22, justifyContent: "center" }]} onPress={onSalir}>
+                <Text style={styles.btnOutlineText}>Cerrar sesión</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <Text style={styles.menuTitulo}>{crear ? "CREAR CUENTA" : "INICIAR SESIÓN"}</Text>
+              <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
+                {(["correo", "telefono"] as const).map((m) => (
+                  <TouchableOpacity
+                    key={m}
+                    style={[styles.chip, metodo === m && styles.chipActive]}
+                    onPress={() => {
+                      setMetodo(m);
+                      setDato("");
+                      setClave("");
+                    }}
+                  >
+                    <Text style={[styles.chipText, metodo === m && styles.chipTextActive]}>
+                      {m === "correo" ? "Correo" : "Teléfono"}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <TextInput
+                value={dato}
+                onChangeText={setDato}
+                placeholder={metodo === "correo" ? "tucorreo@gmail.com" : "+1 809 000 0000"}
+                placeholderTextColor={colors.muted}
+                keyboardType={metodo === "correo" ? "email-address" : "phone-pad"}
+                autoCapitalize="none"
+                style={styles.loginInput}
+              />
+              <TextInput
+                value={clave}
+                onChangeText={setClave}
+                placeholder={metodo === "correo" ? "Contraseña" : "Código SMS"}
+                placeholderTextColor={colors.muted}
+                secureTextEntry={metodo === "correo"}
+                keyboardType={metodo === "correo" ? "default" : "number-pad"}
+                style={styles.loginInput}
+              />
+              {crear && (
+                <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+                  {(["gratis", "premium"] as const).map((p) => (
+                    <TouchableOpacity
+                      key={p}
+                      style={[styles.chip, { flex: 1, alignItems: "center" }, plan === p && styles.chipActive]}
+                      onPress={() => setPlan(p)}
+                    >
+                      <Text style={[styles.chipText, plan === p && styles.chipTextActive]}>
+                        {p === "gratis" ? "Gratis" : "Premium (con pago)"}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+              {!!msg && <Text style={[styles.posterSub, { marginTop: 10 }]}>{msg}</Text>}
+              <TouchableOpacity style={[styles.btnGold, { marginTop: 18, justifyContent: "center" }]} onPress={enviar}>
+                <Text style={styles.btnGoldText}>
+                  {crear ? (plan === "premium" ? "Crear cuenta y pagar" : "Crear cuenta") : "Entrar"}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setCrear(!crear)} style={{ marginTop: 16, alignItems: "center" }}>
+                <Text style={styles.quitarText}>
+                  {crear ? "¿Ya tienes cuenta? Inicia sesión" : "¿No tienes cuenta? Regístrate"}
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -1179,6 +1448,58 @@ const styles = StyleSheet.create({
   menuItemText: { color: colors.text, fontFamily: fonts.body, fontSize: 18 },
   menuItemActive: { color: colors.gold, fontFamily: fonts.bodyBold },
   menuCount: { color: colors.muted, fontFamily: fonts.bodySemi, fontSize: 15 },
+
+  /* top 10 */
+  rank: {
+    position: "absolute",
+    left: -2,
+    bottom: 44,
+    backgroundColor: "rgba(0,0,0,0.8)",
+    borderWidth: 1,
+    borderColor: colors.gold,
+    minWidth: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rankText: { color: colors.gold, fontFamily: fonts.bodyBold, fontSize: 16 },
+
+  /* episodios */
+  epRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  epNum: { color: colors.muted, fontFamily: fonts.bodyBold, fontSize: 20, width: 32 },
+  epTitulo: { flex: 1, color: colors.text, fontFamily: fonts.body, fontSize: 18 },
+
+  /* login */
+  loginFondo: { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", alignItems: "center", justifyContent: "center", padding: 20 },
+  loginCaja: {
+    width: "100%",
+    maxWidth: 400,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.goldSoft,
+    borderRadius: 10,
+    padding: 22,
+  },
+  loginInput: {
+    color: colors.text,
+    fontFamily: fonts.body,
+    fontSize: 18,
+    height: 48,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 4,
+    marginBottom: 10,
+    backgroundColor: colors.bg,
+  },
 
   /* ornamento */
   ornamento: { flexDirection: "row", alignItems: "center", marginVertical: 22, gap: 10 },
