@@ -792,25 +792,51 @@ function Fila({
   onPress: (t: Titulo) => void;
   numerado?: boolean;
 }) {
+  const { isWide } = useLayout();
+  const ref = useRef<ScrollView>(null);
+  const x = useRef(0);
+  function mover(d: number) {
+    const n = Math.max(0, x.current + d);
+    ref.current?.scrollTo({ x: n, animated: true });
+    x.current = n;
+  }
   return (
     <View style={[cont, { marginTop: 30 }]}>
       <SectionTitle texto={titulo} />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 20, gap: 14 }}
-      >
-        {items.map((t, i) => (
-          <View key={t.id}>
-            <PosterCard t={t} w={128} onPress={onPress} />
-            {numerado && (
-              <View style={styles.rank}>
-                <Text style={styles.rankText}>{i + 1}</Text>
-              </View>
-            )}
-          </View>
-        ))}
-      </ScrollView>
+      <View>
+        <ScrollView
+          ref={ref}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={(e) => {
+            x.current = e.nativeEvent.contentOffset.x;
+          }}
+          contentContainerStyle={{ paddingHorizontal: 20, gap: 14 }}
+        >
+          {items.map((t, i) => (
+            <View key={t.id}>
+              <PosterCard t={t} w={128} onPress={onPress} />
+              {numerado && (
+                <View style={styles.rank}>
+                  <Text style={styles.rankText}>{i + 1}</Text>
+                </View>
+              )}
+            </View>
+          ))}
+        </ScrollView>
+        {/* flechas para desplazar con el mouse (computadora) */}
+        {isWide && items.length > 6 && (
+          <>
+            <TouchableOpacity style={[styles.filaArrow, { left: 6 }]} onPress={() => mover(-560)}>
+              <Ionicons name="chevron-back" size={22} color={colors.gold} />
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.filaArrow, { right: 6 }]} onPress={() => mover(560)}>
+              <Ionicons name="chevron-forward" size={22} color={colors.gold} />
+            </TouchableOpacity>
+          </>
+        )}
+      </View>
     </View>
   );
 }
@@ -1448,6 +1474,20 @@ const styles = StyleSheet.create({
   menuItemText: { color: colors.text, fontFamily: fonts.body, fontSize: 18 },
   menuItemActive: { color: colors.gold, fontFamily: fonts.bodyBold },
   menuCount: { color: colors.muted, fontFamily: fonts.bodySemi, fontSize: 15 },
+
+  filaArrow: {
+    position: "absolute",
+    top: 76,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(0,0,0,0.75)",
+    borderWidth: 1,
+    borderColor: colors.goldSoft,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 5,
+  },
 
   /* top 10 */
   rank: {
